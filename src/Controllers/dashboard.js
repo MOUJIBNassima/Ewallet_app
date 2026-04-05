@@ -270,7 +270,7 @@ function addtransactions(expediteur,destinataire,amount){
     id:Date.now(),
     type:"credit",
     amount: amount,
-    date: Date.now().toLocaleString(),
+    date: new Date().toLocaleDateString("fr-FR"),
     from: expediteur.name
  }
  //create debit transaction
@@ -278,7 +278,7 @@ const debit={
     id:Date.now(),
     type:"debit",
     amount: amount,
-    date: Date.now().toLocaleString(),
+    date: new Date().toLocaleDateString("fr-FR"),
     to: destinataire.name, 
  }
   expediteur.wallet.transactions.push(debit);
@@ -288,41 +288,35 @@ const debit={
 });}
 
 // **************************************transfer***************************************************//
-function transfer(expediteur, numcompte, amount) {
-  checkUser(numcompte) // p0
-    .then(destinataire => { //p1
-      console.log("Étape 1: Beneficiary found -", destinataire.name);
-      return  checkSolde(expediteur, amount) //p2
-      .then(() => destinataire); //p3
-    })
-    .then(destinataire => { //P4
-      console.log("Étape 2: Sufficient balance");
-      return updateSolde(expediteur, destinataire, amount) //P5
-        .then(() => destinataire); //P6
-    })
-    .then(destinataire => {
-      console.log("Étape 3: update balance done");
-      return addtransactions(expediteur, destinataire, amount);
-    })
-    .then(message => {
-      console.log("Étape 4:", message);
-      renderDashboard();
-      closeTransfer();
-    })
-    .catch(error => {
-      console.log("Erreur lors du transfert :", error.message);
-    });
+async function transfer(expediteur, numcompte, amount) {
+  try {
+    const destinataire = await checkUser(numcompte);
+    console.log("Étape 1: Beneficiary found -", destinataire.name);
+
+    await checkSolde(expediteur, amount);
+    console.log("Étape 2: Sufficient balance");
+
+    await updateSolde(expediteur, destinataire, amount);
+    console.log("Étape 3: update balance done");
+
+    const message = await addtransactions(expediteur, destinataire, amount);
+    console.log("Étape 4:", message);
+
+    renderDashboard();
+    closeTransfer();
+  } catch (error) {
+    console.log("Erreur lors du transfert :", error);
+  }
 }
 
-function handleTransfer(e) {
+async function handleTransfer(e) {
  e.preventDefault();
   const beneficiaryId = document.getElementById("beneficiary").value;
   const beneficiaryAccount=findbeneficiarieByid(user.id,beneficiaryId).account;
   const sourceCard = document.getElementById("sourceCard").value;
-
   const amount = Number(document.getElementById("amount").value);
 
-transfer(user, beneficiaryAccount, amount);
+  await transfer(user, beneficiaryAccount, amount);
 
 } 
 
@@ -409,7 +403,7 @@ function validateAmount(amount) {
     setTimeout(() => {
       if (!amount || amount <= 0) {
         reject("Le montant doit être supérieur à zéro.");
-      } else if (amount < 10 && amount > 5000) {
+      } else if (amount < 10 || amount > 5000) {
         reject("Le montant minimum est 10 MAD et le montant maximum est 5000 MAD.");
       } else {
         resolve(amount);
@@ -447,43 +441,38 @@ function addRechargeTransaction(amount, card) {
 }
 
 // Orchestration principale avec Promises chaînées
-function recharger(userId, numcard, amount) {
-  let validatedCard;
+async function recharger(userId, numcard, amount) {
+  try {
+    const card = await validateCard(userId, numcard);
+    console.log("Étape 1 : Carte valide -", card.type);
 
-  validateCard(userId, numcard)
-    .then(card => {
-      console.log("Étape 1 : Carte valide -", card.type);
-      validatedCard = card;
-      return validateAmount(amount);
-    })
-    .then(validAmount => {
-      console.log("Étape 2 : Montant valide -", validAmount, "MAD");
-      return updateWalletBalance(validAmount);
-    })
-    .then(msg => {
-      console.log("Étape 3 :", msg);
-      return addRechargeTransaction(amount, validatedCard);
-    })
-    .then(msg => {
-      console.log("Étape 4 :", msg);
-      topupMessage.style.color = "green";
-      topupMessage.textContent = `Rechargement de ${amount} MAD effectué avec succès !`;
-      renderDashboard();
-      setTimeout(() => closeTopup(), 1500);
-    })
-    .catch(erreur => {
-      console.error("Erreur rechargement :", erreur);
-      topupMessage.style.color = "red";
-      topupMessage.textContent =`${erreur}`;
-    });
+    const validAmount = await validateAmount(amount);
+    console.log("Étape 2 : Montant valide -", validAmount, "MAD");
+
+    const msg1 = await updateWalletBalance(validAmount);
+    console.log("Étape 3 :", msg1);
+
+    const msg2 = await addRechargeTransaction(amount, card);
+    console.log("Étape 4 :", msg2);
+
+    topupMessage.style.color = "green";
+    topupMessage.textContent = `Rechargement de ${amount} MAD effectué avec succès !`;
+    renderDashboard();
+    setTimeout(() => closeTopup(), 1500);
+
+  } catch (erreur) {
+    console.error("Erreur rechargement :", erreur);
+    topupMessage.style.color = "red";
+    topupMessage.textContent = `${erreur}`;
+  }
 }
 
-function handleTopup(e) {
+async function handleTopup(e) {
   e.preventDefault();
   topupMessage.textContent = "";
   const numcard = topupCardSelect.value;
   const amount = Number(document.getElementById("topupAmount").value);
-  recharger(user.id, numcard, amount);
+  await recharger(user.id, numcard, amount);
 }
 
 function demander(){
